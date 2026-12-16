@@ -52,11 +52,12 @@ footer{text-align:center;color:#777;font-size:12px;padding:25px}
 <p id="welcome"></p>
 <button class="secondary small" onclick="logout()">Log out</button>
 </div>
-
+ 
 <nav>
 <button onclick="showPage('home')">Home</button>
 <button onclick="showPage('discover')">Discover</button>
 <button onclick="showPage('messages')">Messages</button>
+<button onclick="showPage('profile')">My Profile</button>
 </nav>
 
 <section id="homePage">
@@ -78,15 +79,23 @@ footer{text-align:center;color:#777;font-size:12px;padding:25px}
 </div>
 </section>
 
-<section id="messagesPage" class="hidden">
-<div class="card">
-<h2>Private messages</h2>
-<p class="muted">Messaging is available only between people who follow each other mutually.</p>
-<select id="recipient"></select>
-<textarea id="messageText" rows="3" placeholder="Write a respectful message"></textarea>
-<button onclick="sendMessage()">Send message</button>
-<div id="messageList"></div>
-</div>
+
+<section id="profilePage" class="hidden">
+  <div class="card">
+    <h2>My Profile</h2>
+    <p id="profileUsername"></p>
+    <label>Display name</label>
+    <input id="profileName" type="text" placeholder="Your name">
+    <label>Username</label>
+    <input id="profileHandle" type="text" placeholder="Choose a username">
+    <label>About me</label>
+    <textarea id="profileBio" rows="3" placeholder="Write a short introduction"></textarea>
+    <button onclick="saveMyProfile()">Save profile</button>
+  </div>
+  <div class="card">
+    <h2>My posts</h2>
+    <div id="myPosts">Loading...</div>
+  </div>
 </section>
 </section>
 </main>
@@ -164,12 +173,14 @@ async function logout(){
 }
 
 function showPage(page){
- ["home","discover","messages"].forEach(name=>{
+ ["home","discover","messages","profile"].forEach(name=>{
   document.getElementById(name+"Page").classList.toggle("hidden",name!==page);
  });
  if(page==="discover") loadPeople();
  if(page==="messages") loadRecipients();
+ if(page==="profile") loadMyProfile();
 }
+
 
 async function loadFeed(){
  const feed = document.getElementById("feed");
@@ -297,6 +308,76 @@ async function checkSession(){
  }
 }
 checkSession();
+ 
+function escapeHTML(value){
+ return String(value ?? "").replace(/[&<>"']/g, char => ({
+  "&":"&amp;",
+  "<":"&lt;",
+  ">":"&gt;",
+  '"':"&quot;",
+  "'":"&#39;"
+ })[char]);
+}
+ 
+async function loadMyProfile(){
+ const {data,error}=await db.from("profiles")
+  .select("*")
+  .eq("id",currentUser.id)
+  .maybeSingle();
+
+ if(error){
+  say("Could not load profile: "+error.message);
+  return;
+ }
+
+ if(!data) return;
+
+ document.getElementById("profileUsername").textContent=
+  "Your profile";
+
+ document.getElementById("profileName").value=
+  data.display_name || "";
+
+ document.getElementById("profileHandle").value=
+  data.username || "";
+
+ document.getElementById("profileBio").value=
+  data.bio || "";
+
+ const {data:posts}=await db.from("posts")
+  .select("*")
+  .eq("user_id",currentUser.id)
+  .order("created_at",{ascending:false});
+
+ document.getElementById("myPosts").innerHTML=
+  posts && posts.length
+  ? posts.map(p=>`<div class="post">${escapeHTML(p.content)}</div>`).join("")
+  : "You haven't published any posts yet.";
+}
+
+async function saveMyProfile(){
+ const display_name=document.getElementById("profileName").value.trim();
+ const username=document.getElementById("profileHandle").value.trim();
+ const bio=document.getElementById("profileBio").value.trim();
+
+ if(!display_name || !username){
+  say("Please enter your display name and username.");
+  return;
+ }
+
+ const {error}=await db.from("profiles")
+  .update({display_name,username,bio})
+  .eq("id",currentUser.id);
+
+ if(error){
+  say("Profile update failed: "+error.message);
+  return;
+ }
+
+ say("Your profile has been updated!");
+}
+
 </script>
+
 </body>
 </html>
